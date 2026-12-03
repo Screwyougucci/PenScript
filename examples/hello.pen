@@ -19,4 +19,4 @@ otherwise
 end
 
 remember last_player be name
-say "Saved player: " + recall last_player
+say recall last_player
