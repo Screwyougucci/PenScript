@@ -13,6 +13,7 @@ from typing import Any, Callable
 from threading import RLock
 
 from .web import PenScriptWebApp
+from .database import PenScriptDatabase
 
 
 class PenScriptError(Exception):
@@ -100,6 +101,26 @@ class Parser:
                 if not stop or stop[1] != "end":
                     raise PenScriptError(f"Line {number}: this 'teach' block needs 'end'.")
                 nodes.append(Node("teach", (name, params), body))
+            elif lower.startswith("make database be "):
+                match = re.fullmatch(r'make database be "([^"]+)"', line, re.IGNORECASE)
+                if not match:
+                    raise PenScriptError('Use: make database be "app.db".')
+                nodes.append(Node("database", match.group(1)))
+            elif lower.startswith("create table "):
+                match = re.fullmatch(r"create table ([A-Za-z_][A-Za-z0-9_]*) with (.+)", line, re.IGNORECASE)
+                if not match:
+                    raise PenScriptError("Use: create table users with name text, age number.")
+                nodes.append(Node("create_table", (match.group(1), match.group(2))))
+            elif lower.startswith("add record to "):
+                match = re.fullmatch(r"add record to ([A-Za-z_][A-Za-z0-9_]*) with (.+)", line, re.IGNORECASE)
+                if not match:
+                    raise PenScriptError('Use: add record to users with name "Alex", age 15.')
+                nodes.append(Node("insert_record", (match.group(1), match.group(2))))
+            elif lower.startswith("find all records in "):
+                match = re.fullmatch(r"find all records in ([A-Za-z_][A-Za-z0-9_]*)(?: as ([A-Za-z_][A-Za-z0-9_]*))?", line, re.IGNORECASE)
+                if not match:
+                    raise PenScriptError("Use: find all records in users as people.")
+                nodes.append(Node("find_records", (match.group(1), match.group(2) or "records")))
             elif lower.startswith("make ") and re.fullmatch(r"make\s+[A-Za-z_][A-Za-z0-9_]*\s+be\s+a\s+web\s+server", line, re.IGNORECASE):
                 name = re.match(r"make\s+([A-Za-z_][A-Za-z0-9_]*)", line, re.IGNORECASE).group(1)
                 nodes.append(Node("web_app", name))
@@ -207,6 +228,20 @@ class Interpreter:
             if node.kind == "make":
                 name, expr = node.value
                 self.variables[name] = self._eval(expr)
+            elif node.kind == "database":
+                old = self.variables.get("database")
+                if isinstance(old, PenScriptDatabase):
+                    old.close()
+                self.variables["database"] = PenScriptDatabase(node.value)
+            elif node.kind == "create_table":
+                table, definition = node.value
+                self._database().create_table(table, self._parse_database_fields(definition, False))
+            elif node.kind == "insert_record":
+                table, values = node.value
+                self._database().insert(table, self._parse_database_fields(values, True))
+            elif node.kind == "find_records":
+                table, variable = node.value
+                self.variables[variable] = self._database().find_all(table)
             elif node.kind == "web_app":
                 self.web_app = PenScriptWebApp()
                 self.variables[node.value] = self.web_app
@@ -254,6 +289,35 @@ class Interpreter:
                 self.variables[name] += self._eval(amount)
             elif node.kind == "expression":
                 self._eval(node.value)
+
+    def _database(self) -> PenScriptDatabase:
+        database = self.variables.get("database")
+        if not isinstance(database, PenScriptDatabase):
+            raise PenScriptError('Create a database first with make database be "app.db".')
+        return database
+
+    @staticmethod
+    def _parse_database_fields(source: str, values: bool) -> dict[str, Any]:
+        parts = re.split(r',(?=(?:[^"]*"[^"]*")*[^"]*$)', source)
+        result: dict[str, Any] = {}
+        for part in parts:
+            match = re.fullmatch(r'\s*([A-Za-z_][A-Za-z0-9_]*)\s+(.+?)\s*', part)
+            if not match:
+                raise PenScriptError("Use comma-separated field names and values.")
+            name, raw = match.group(1), match.group(2).strip()
+            if name in result:
+                raise PenScriptError(f"Field '{name}' appears more than once.")
+            if values:
+                try:
+                    result[name] = ast.literal_eval(raw)
+                except (ValueError, SyntaxError):
+                    if raw.lower() in {"true", "false"}:
+                        result[name] = raw.lower() == "true"
+                    else:
+                        raise PenScriptError(f"Put the value for '{name}' in quotes or use a number.")
+            else:
+                result[name] = raw.lower()
+        return result
 
     def _render_route(self, body: list[Node], request_data: Any = None) -> str:
         with self._route_lock:
