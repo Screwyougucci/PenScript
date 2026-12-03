@@ -15,6 +15,7 @@ from threading import RLock
 from .web import PenScriptWebApp
 from .database import PenScriptDatabase
 from .security import audit_source_file
+from .accounts import PenScriptAccounts
 
 
 class PenScriptError(Exception):
@@ -102,6 +103,36 @@ class Parser:
                 if not stop or stop[1] != "end":
                     raise PenScriptError(f"Line {number}: this 'teach' block needs 'end'.")
                 nodes.append(Node("teach", (name, params), body))
+            elif lower.startswith("make accounts be "):
+                match = re.fullmatch(r'make accounts be secure accounts at "([^"]+)"', line, re.IGNORECASE)
+                if not match:
+                    raise PenScriptError('Use: make accounts be secure accounts at "accounts.db".')
+                nodes.append(Node("accounts", match.group(1)))
+            elif lower.startswith("create account with username "):
+                match = re.fullmatch(r"create account with username (.+?) and password (.+)", line, re.IGNORECASE)
+                if not match:
+                    raise PenScriptError('Use: create account with username "alex" and password "a long password".')
+                nodes.append(Node("create_account", (match.group(1), match.group(2))))
+            elif lower.startswith("log in "):
+                match = re.fullmatch(r"log in (.+?) with password (.+?)(?: as ([A-Za-z_][A-Za-z0-9_]*))?", line, re.IGNORECASE)
+                if not match:
+                    raise PenScriptError('Use: log in "alex" with password "a long password" as session.')
+                nodes.append(Node("login", (match.group(1), match.group(2), match.group(3) or "session_token")))
+            elif lower.startswith("find account using "):
+                match = re.fullmatch(r"find account using ([A-Za-z_][A-Za-z0-9_]*) as ([A-Za-z_][A-Za-z0-9_]*)", line, re.IGNORECASE)
+                if not match:
+                    raise PenScriptError("Use: find account using session_token as signed_in_user.")
+                nodes.append(Node("find_account", (match.group(1), match.group(2))))
+            elif lower.startswith("require account using "):
+                match = re.fullmatch(r"require account using ([A-Za-z_][A-Za-z0-9_]*)", line, re.IGNORECASE)
+                if not match:
+                    raise PenScriptError("Use: require account using session_token.")
+                nodes.append(Node("require_account", match.group(1)))
+            elif lower.startswith("log out "):
+                match = re.fullmatch(r"log out ([A-Za-z_][A-Za-z0-9_]*)", line, re.IGNORECASE)
+                if not match:
+                    raise PenScriptError("Use: log out session_token.")
+                nodes.append(Node("logout", match.group(1)))
             elif lower.startswith("inspect file "):
                 match = re.fullmatch(r'inspect file "([^"]+)" for security issues', line, re.IGNORECASE)
                 if not match:
@@ -234,6 +265,39 @@ class Interpreter:
             if node.kind == "make":
                 name, expr = node.value
                 self.variables[name] = self._eval(expr)
+            elif node.kind == "accounts":
+                old = self.variables.get("accounts")
+                if isinstance(old, PenScriptAccounts):
+                    old.close()
+                self.variables["accounts"] = PenScriptAccounts(node.value)
+            elif node.kind == "create_account":
+                username_expr, password_expr = node.value
+                try:
+                    self.variables["new_account"] = self._accounts().create_account(
+                        self._eval(username_expr), self._eval(password_expr)
+                    )
+                except ValueError as error:
+                    raise PenScriptError(str(error)) from error
+            elif node.kind == "login":
+                username_expr, password_expr, token_name = node.value
+                try:
+                    self.variables[token_name] = self._accounts().login(
+                        self._eval(username_expr), self._eval(password_expr)
+                    )
+                except ValueError as error:
+                    raise PenScriptError(str(error)) from error
+            elif node.kind == "find_account":
+                token_name, account_name = node.value
+                self.variables[account_name] = self._accounts().get_account(self.variables.get(token_name))
+            elif node.kind == "require_account":
+                account = self._accounts().get_account(self.variables.get(node.value))
+                if account is None:
+                    raise PenScriptError("Sign-in required. Log in with a valid, unexpired session first.")
+                self.variables["current_account"] = account
+            elif node.kind == "logout":
+                self._accounts().logout(self.variables.get(node.value))
+                self.variables.pop(node.value, None)
+                self.variables.pop("current_account", None)
             elif node.kind == "security_audit":
                 self.variables["security_report"] = audit_source_file(node.value)
                 report = self.variables["security_report"]
@@ -303,6 +367,12 @@ class Interpreter:
                 self.variables[name] += self._eval(amount)
             elif node.kind == "expression":
                 self._eval(node.value)
+
+    def _accounts(self) -> PenScriptAccounts:
+        accounts = self.variables.get("accounts")
+        if not isinstance(accounts, PenScriptAccounts):
+            raise PenScriptError('Set up accounts first with make accounts be secure accounts at "accounts.db".')
+        return accounts
 
     def _database(self) -> PenScriptDatabase:
         database = self.variables.get("database")
