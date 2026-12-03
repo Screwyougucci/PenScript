@@ -4,7 +4,7 @@
 
 PenScript is a backend-first, English-inspired programming language designed to feel like real code while staying approachable for first-time programmers. Its syntax uses familiar words such as `make`, `say`, `if`, `repeat`, and `teach`. Frontend tools are planned, but server-side development is the primary focus.
 
-> Project status: early prototype. The interpreter, persistent JSON memory, and a basic local HTTP GET server are implemented. Native compilation, production web services, database drivers, desktop applications, games, AI integrations, and operating-system development are future goals.
+> Project status: early prototype. The interpreter, persistent memory, local HTTP routes, a beginner-friendly SQLite database layer, and a read-only defensive source-code auditor are implemented. Native compilation, production hosting, advanced database features, desktop applications, games, AI integrations, and operating-system development remain future goals.
 
 ## Example
 
@@ -47,6 +47,27 @@ start server on port 3000
 
 Run it with `pen examples/backend_server.pen`, then visit http://127.0.0.1:3000/health. This is a local development server, not production-hardened. Read [the backend guide](docs/BACKEND.md) before using it.
 
+
+## Database example — no SQL required
+
+```penscript
+make database be "app.db"
+create table users with name text, age number
+add record to users with name "Alex", age 15
+find all records in users as people
+say people
+```
+
+See [the database guide](docs/DATABASES.md).
+
+## Defensive security example
+
+```penscript
+inspect file "src/server.py" for security issues
+```
+
+This performs a local, read-only pattern scan for common mistakes such as hard-coded secrets, unsafe evaluation, shell execution, and disabled TLS verification. It is not a complete security scanner. Only assess files and systems you own or are authorized to test. See [the security guide](docs/SECURITY.md).
+
 ## Design goals
 
 - **Readable code:** English-inspired keywords without hiding the fact that this is a programming language.
@@ -57,7 +78,7 @@ Run it with `pen examples/backend_server.pen`, then visit http://127.0.0.1:3000/
 
 ## Current status
 
-The repository is public and accepts issues and contributions. The prototype focuses on core syntax, predictable behavior, persistent saved values, and a first backend HTTP server. It is not yet a native compiler and does not yet provide production hosting, database integrations, OS-kernel APIs, or game-engine APIs.
+The repository is public and accepts issues and contributions. The prototype focuses on readable syntax, persistent data, local HTTP routes, SQL-free database basics, and defensive source-code checks. It is not yet a native compiler or production-ready server, and does not yet provide advanced database features, OS-kernel APIs, or game-engine APIs.
 
 ## Run the prototype
 
