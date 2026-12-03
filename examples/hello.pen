@@ -1,0 +1,22 @@
+# A small PenScript program
+make name be "Alex"
+make score be 0
+
+teach greet person
+    say "Hello, " + person
+end
+
+greet name
+
+repeat 3 times
+    add 10 to score
+end
+
+if score is more than 20
+    say "Level up! Your score is " + score
+otherwise
+    say "Keep going!"
+end
+
+remember last_player be name
+say "Saved player: " + recall last_player
