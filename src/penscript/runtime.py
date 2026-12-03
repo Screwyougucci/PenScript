@@ -115,8 +115,15 @@ class Parser:
                     raise PenScriptError(f"Line {number}: use 'add amount to name'.")
                 nodes.append(Node("add", (match.group(1), match.group(2))))
             else:
-                call = re.fullmatch(r"([A-Za-z_][A-Za-z0-9_]*)\\s+(.+)", line)
-                if call and not line.startswith((" ", "\\t")):
+                call = re.fullmatch(
+                    r"([A-Za-z_][A-Za-z0-9_]*)\\s+("
+                    r"[A-Za-z_][A-Za-z0-9_]*|"
+                    r'"(?:[^"\\\\]|\\\\.)*"|'
+                    r"'(?:[^'\\\\]|\\\\.)*'|"
+                    r"\\d+(?:\\.\\d+)?)",
+                    line,
+                )
+                if call:
                     nodes.append(Node("expression", f"{call.group(1)}({call.group(2)})"))
                 else:
                     nodes.append(Node("expression", line))
@@ -234,7 +241,11 @@ class Interpreter:
         }:
             ops = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul,
                    ast.Div: operator.truediv, ast.FloorDiv: operator.floordiv, ast.Mod: operator.mod}
-            return ops[type(node.op)](self._eval_node(node.left), self._eval_node(node.right))
+            left = self._eval_node(node.left)
+            right = self._eval_node(node.right)
+            if isinstance(node.op, ast.Add) and (isinstance(left, str) or isinstance(right, str)):
+                return str(left) + str(right)
+            return ops[type(node.op)](left, right)
         if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.Not, ast.USub, ast.UAdd)):
             value = self._eval_node(node.operand)
             return (not value) if isinstance(node.op, ast.Not) else (-value if isinstance(node.op, ast.USub) else +value)
