@@ -4,7 +4,7 @@
 
 PenScript is a backend-first, English-inspired programming language designed to feel like real code while staying approachable for first-time programmers. Its syntax uses familiar words such as `make`, `say`, `if`, `repeat`, and `teach`. Frontend tools are planned, but server-side development is the primary focus.
 
-> Project status: early prototype. The interpreter, persistent memory, local HTTP routes, a beginner-friendly SQLite database layer, and a read-only defensive source-code auditor are implemented. Native compilation, production hosting, advanced database features, desktop applications, games, AI integrations, and operating-system development remain future goals.
+> Project status: early prototype. The interpreter, persistent memory, local HTTP routes, a beginner-friendly SQLite database layer, a local account/session engine, and a read-only defensive source-code auditor are implemented. Native compilation, production hosting, advanced database features, production-ready authentication and route protection, desktop applications, games, AI integrations, and operating-system development remain future goals.
 
 ## Example
 
@@ -59,6 +59,20 @@ say people
 ```
 
 See [the database guide](docs/DATABASES.md).
+
+
+## Account example — built-in authentication
+
+```penscript
+make accounts be secure accounts at "accounts.db"
+create account with username "alex" and password "a long unique password"
+log in "alex" with password "a long unique password" as session
+require account using session
+say current_account
+log out session
+```
+
+PenScript hashes passwords with salted PBKDF2 and stores only hashes of session tokens. Sessions expire after 12 hours. This is an early local authentication engine; HTTP route protection, rate limiting, password resets, email verification, and role management are not yet implemented. Do not use it to protect a public production service yet. Read [the accounts guide](docs/ACCOUNTS.md).
 
 ## Defensive security example
 
