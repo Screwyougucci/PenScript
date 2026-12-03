@@ -14,6 +14,7 @@ from threading import RLock
 
 from .web import PenScriptWebApp
 from .database import PenScriptDatabase
+from .security import audit_source_file
 
 
 class PenScriptError(Exception):
@@ -101,6 +102,11 @@ class Parser:
                 if not stop or stop[1] != "end":
                     raise PenScriptError(f"Line {number}: this 'teach' block needs 'end'.")
                 nodes.append(Node("teach", (name, params), body))
+            elif lower.startswith("inspect file "):
+                match = re.fullmatch(r'inspect file "([^"]+)" for security issues', line, re.IGNORECASE)
+                if not match:
+                    raise PenScriptError('Use: inspect file "source.py" for security issues.')
+                nodes.append(Node("security_audit", match.group(1)))
             elif lower.startswith("make database be "):
                 match = re.fullmatch(r'make database be "([^"]+)"', line, re.IGNORECASE)
                 if not match:
@@ -228,6 +234,14 @@ class Interpreter:
             if node.kind == "make":
                 name, expr = node.value
                 self.variables[name] = self._eval(expr)
+            elif node.kind == "security_audit":
+                self.variables["security_report"] = audit_source_file(node.value)
+                report = self.variables["security_report"]
+                self.output(f"Security review: {report.get('count', 0)} finding(s).")
+                for finding in report.get("findings", []):
+                    self.output(f"{finding['id']} line {finding['line']}: {finding['issue']} — {finding['recommendation']}")
+                if report.get("error"):
+                    self.output(f"Could not inspect file: {report['error']}")
             elif node.kind == "database":
                 old = self.variables.get("database")
                 if isinstance(old, PenScriptDatabase):
