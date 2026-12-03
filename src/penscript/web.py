@@ -5,6 +5,7 @@ This is an early development server, not a hardened production server.
 from __future__ import annotations
 
 import json
+import inspect
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import Thread
 from typing import Any, Callable
@@ -68,7 +69,15 @@ class PenScriptWebApp:
                         return
 
                 try:
-                    body = str(callback(payload, dict(self.headers.items()))).encode("utf-8")
+                    try:
+                        parameters = inspect.signature(callback).parameters.values()
+                        accepts_headers = len(inspect.signature(callback).parameters) >= 2 or any(
+                            item.kind == inspect.Parameter.VAR_POSITIONAL for item in parameters
+                        )
+                    except (TypeError, ValueError):
+                        accepts_headers = False
+                    result = callback(payload, dict(self.headers.items())) if accepts_headers else callback(payload)
+                    body = str(result).encode("utf-8")
                     content_type = "application/json; charset=utf-8" if method == "POST" else "text/plain; charset=utf-8"
                     self._reply(200, body, content_type)
                 except PenScriptHTTPError as error:
