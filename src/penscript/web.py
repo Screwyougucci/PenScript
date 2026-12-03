@@ -4,43 +4,81 @@ This is an early development server, not a hardened production server.
 """
 from __future__ import annotations
 
+import json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import Thread
-from typing import Callable
+from typing import Any, Callable
 from urllib.parse import urlsplit
 
 
 class PenScriptWebApp:
-    def __init__(self):
-        self.routes: dict[str, Callable[[], str]] = {}
+    MAX_BODY_BYTES = 1_048_576
 
-    def get(self, path: str, callback: Callable[[], str]) -> None:
+    def __init__(self):
+        self.routes: dict[tuple[str, str], Callable[[Any], str]] = {}
+
+    def route(self, method: str, path: str, callback: Callable[[Any], str]) -> None:
+        method = method.upper()
+        if method not in {"GET", "POST"}:
+            raise ValueError("Only GET and POST routes are supported in this prototype.")
         if not path.startswith("/") or "?" in path or "#" in path:
             raise ValueError("A route path must start with '/' and must not contain a query or fragment.")
-        self.routes[path] = callback
+        self.routes[(method, path)] = callback
+
+    def get(self, path: str, callback: Callable[[Any], str]) -> None:
+        self.route("GET", path, callback)
+
+    def post(self, path: str, callback: Callable[[Any], str]) -> None:
+        self.route("POST", path, callback)
 
     def make_handler(self):
         app = self
 
         class Handler(BaseHTTPRequestHandler):
-            def do_GET(self):
+            def _dispatch(self, method: str):
                 path = urlsplit(self.path).path
-                callback = app.routes.get(path)
+                callback = app.routes.get((method, path))
                 if callback is None:
-                    body = b"Not found"
-                    self.send_response(404)
-                else:
+                    self._reply(404, b"Not found", "text/plain; charset=utf-8")
+                    return
+
+                payload = None
+                if method == "POST":
                     try:
-                        body = str(callback()).encode("utf-8")
-                        self.send_response(200)
-                    except Exception:
-                        body = b"Internal server error"
-                        self.send_response(500)
-                self.send_header("Content-Type", "text/plain; charset=utf-8")
+                        length = int(self.headers.get("Content-Length", "0"))
+                    except ValueError:
+                        self._reply(400, b"Invalid content length", "text/plain; charset=utf-8")
+                        return
+                    if length < 0 or length > app.MAX_BODY_BYTES:
+                        self._reply(413, b"Request body too large", "text/plain; charset=utf-8")
+                        return
+                    try:
+                        raw = self.rfile.read(length)
+                        payload = json.loads(raw.decode("utf-8"))
+                    except (UnicodeDecodeError, json.JSONDecodeError):
+                        self._reply(400, b"Expected a valid JSON request body", "text/plain; charset=utf-8")
+                        return
+
+                try:
+                    body = str(callback(payload)).encode("utf-8")
+                    content_type = "application/json; charset=utf-8" if method == "POST" else "text/plain; charset=utf-8"
+                    self._reply(200, body, content_type)
+                except Exception:
+                    self._reply(500, b"Internal server error", "text/plain; charset=utf-8")
+
+            def _reply(self, status: int, body: bytes, content_type: str):
+                self.send_response(status)
+                self.send_header("Content-Type", content_type)
                 self.send_header("Content-Length", str(len(body)))
                 self.send_header("X-Content-Type-Options", "nosniff")
                 self.end_headers()
                 self.wfile.write(body)
+
+            def do_GET(self):
+                self._dispatch("GET")
+
+            def do_POST(self):
+                self._dispatch("POST")
 
             def log_message(self, format, *args):
                 return
