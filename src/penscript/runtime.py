@@ -115,7 +115,11 @@ class Parser:
                     raise PenScriptError(f"Line {number}: use 'add amount to name'.")
                 nodes.append(Node("add", (match.group(1), match.group(2))))
             else:
-                nodes.append(Node("expression", line))
+                call = re.fullmatch(r"([A-Za-z_][A-Za-z0-9_]*)\\s+(.+)", line)
+                if call and not line.startswith((" ", "\\t")):
+                    nodes.append(Node("expression", f"{call.group(1)}({call.group(2)})"))
+                else:
+                    nodes.append(Node("expression", line))
         return nodes, None
 
 
