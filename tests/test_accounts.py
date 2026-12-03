@@ -76,3 +76,43 @@ def test_require_account_rejects_missing_session(tmp_path):
     )
     with pytest.raises(PenScriptError, match="Sign-in required"):
         interpreter.run("require account using session")
+
+
+def test_http_route_requires_bearer_session(tmp_path):
+    from urllib.error import HTTPError
+    from urllib.request import Request, urlopen
+
+    interpreter = Interpreter(memory_file=tmp_path / "memory.json", output=lambda _: None)
+    interpreter.run(
+        f'make accounts be secure accounts at "{tmp_path / "accounts.db"}"\\n'
+        'create account with username "alex" and password "a very long test password"\\n'
+        'log in "alex" with password "a very long test password" as session\\n'
+        'make app be a web server\\n'
+        'when someone visits "/private"\\n'
+        '    require account using session_token\\n'
+        '    send json current_account\\n'
+        'end'
+    )
+    server, thread = interpreter.web_app.start_background()
+    host, port = server.server_address
+    try:
+        try:
+            urlopen(f"http://{host}:{port}/private", timeout=3)
+        except HTTPError as error:
+            assert error.code == 401
+        else:
+            raise AssertionError("Expected unauthenticated request to be rejected")
+
+        request = Request(
+            f"http://{host}:{port}/private",
+            headers={"Authorization": "Bearer " + interpreter.variables["session"]},
+        )
+        with urlopen(request, timeout=3) as response:
+            import json
+            account = json.loads(response.read().decode())
+            assert response.status == 200
+            assert account["username"] == "alex"
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=3)
