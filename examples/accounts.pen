@@ -1,0 +1,11 @@
+# A complete local account lifecycle in a few readable statements.
+make accounts be secure accounts at "accounts.db"
+
+create account with username "alex" and password "a long unique password"
+log in "alex" with password "a long unique password" as session
+
+require account using session
+say "Welcome back!"
+say current_account
+
+log out session
