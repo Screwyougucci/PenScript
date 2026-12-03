@@ -103,6 +103,14 @@ class Parser:
             elif lower.startswith("make ") and re.fullmatch(r"make\s+[A-Za-z_][A-Za-z0-9_]*\s+be\s+a\s+web\s+server", line, re.IGNORECASE):
                 name = re.match(r"make\s+([A-Za-z_][A-Za-z0-9_]*)", line, re.IGNORECASE).group(1)
                 nodes.append(Node("web_app", name))
+            elif lower.startswith("when someone sends data to "):
+                match = re.fullmatch(r'when\\s+someone\\s+sends\\s+data\\s+to\\s+"([^"]+)"', line, re.IGNORECASE)
+                if not match:
+                    raise PenScriptError(f"Line {number}: use when someone sends data to with a quoted path.")
+                body, stop = self._block()
+                if not stop or stop[1] != "end":
+                    raise PenScriptError(f"Line {number}: this route needs end.")
+                nodes.append(Node("route", ("POST", match.group(1)), body))
             elif lower.startswith("when someone visits "):
                 match = re.fullmatch(r'when\s+someone\s+visits\s+"([^"]+)"', line, re.IGNORECASE)
                 if not match:
@@ -110,7 +118,9 @@ class Parser:
                 body, stop = self._block()
                 if not stop or stop[1] != "end":
                     raise PenScriptError(f"Line {number}: this route needs end.")
-                nodes.append(Node("route", match.group(1), body))
+                nodes.append(Node("route", ("GET", match.group(1)), body))
+            elif lower.startswith("send json "):
+                nodes.append(Node("send_json", line[10:].strip()))
             elif lower.startswith("send "):
                 nodes.append(Node("send", line[5:].strip()))
             elif lower.startswith("start server on port "):
@@ -203,11 +213,14 @@ class Interpreter:
             elif node.kind == "route":
                 if self.web_app is None:
                     raise PenScriptError("Create a web server first with make app be a web server.")
-                self.web_app.get(node.value, lambda body=node.body or []: self._render_route(body))
-            elif node.kind == "send":
+                method, path = node.value
+                callback = lambda payload=None, body=node.body or []: self._render_route(body, payload)
+                self.web_app.route(method, path, callback)
+            elif node.kind in {"send", "send_json"}:
                 if self._response_parts is None:
                     raise PenScriptError("send can only be used inside a web route.")
-                self._response_parts.append(str(self._eval(node.value)))
+                value = self._eval(node.value)
+                self._response_parts.append(json.dumps(value, ensure_ascii=False) if node.kind == "send_json" else str(value))
             elif node.kind == "start_server":
                 if self.web_app is None:
                     raise PenScriptError("Create a web server first with make app be a web server.")
@@ -242,15 +255,22 @@ class Interpreter:
             elif node.kind == "expression":
                 self._eval(node.value)
 
-    def _render_route(self, body: list[Node]) -> str:
+    def _render_route(self, body: list[Node], request_data: Any = None) -> str:
         with self._route_lock:
             previous = self._response_parts
+            had_request = "request" in self.variables
+            previous_request = self.variables.get("request")
             self._response_parts = []
+            self.variables["request"] = request_data
             try:
                 self._execute(body)
                 return "".join(self._response_parts)
             finally:
                 self._response_parts = previous
+                if had_request:
+                    self.variables["request"] = previous_request
+                else:
+                    self.variables.pop("request", None)
 
     def _eval(self, source: str) -> Any:
         source = _normalise_expression(source)
