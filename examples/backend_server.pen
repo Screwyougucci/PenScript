@@ -1,0 +1,14 @@
+# Start a tiny local HTTP server.
+# Visit http://127.0.0.1:3000/health in your browser.
+
+make app be a web server
+
+when someone visits "/"
+    send "Welcome to PenScript!"
+end
+
+when someone visits "/health"
+    send "healthy"
+end
+
+start server on port 3000
