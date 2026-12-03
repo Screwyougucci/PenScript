@@ -116,11 +116,7 @@ class Parser:
                 nodes.append(Node("add", (match.group(1), match.group(2))))
             else:
                 call = re.fullmatch(
-                    r"([A-Za-z_][A-Za-z0-9_]*)\\s+("
-                    r"[A-Za-z_][A-Za-z0-9_]*|"
-                    r'"(?:[^"\\\\]|\\\\.)*"|'
-                    r"'(?:[^'\\\\]|\\\\.)*'|"
-                    r"\\d+(?:\\.\\d+)?)",
+                    r"([A-Za-z_][A-Za-z0-9_]*)\s+([A-Za-z_][A-Za-z0-9_]*|\"[^\"]*\"|'[^']*'|\d+(?:\.\d+)?)",
                     line,
                 )
                 if call:
