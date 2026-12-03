@@ -10,6 +10,9 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
+from threading import RLock
+
+from .web import PenScriptWebApp
 
 
 class PenScriptError(Exception):
@@ -97,6 +100,21 @@ class Parser:
                 if not stop or stop[1] != "end":
                     raise PenScriptError(f"Line {number}: this 'teach' block needs 'end'.")
                 nodes.append(Node("teach", (name, params), body))
+            elif lower.startswith("make ") and re.fullmatch(r"make\s+[A-Za-z_][A-Za-z0-9_]*\s+be\s+a\s+web\s+server", line, re.IGNORECASE):
+                name = re.match(r"make\s+([A-Za-z_][A-Za-z0-9_]*)", line, re.IGNORECASE).group(1)
+                nodes.append(Node("web_app", name))
+            elif lower.startswith("when someone visits "):
+                match = re.fullmatch(r'when\s+someone\s+visits\s+"([^"]+)"', line, re.IGNORECASE)
+                if not match:
+                    raise PenScriptError(f"Line {number}: use when someone visits with a quoted path.")
+                body, stop = self._block()
+                if not stop or stop[1] != "end":
+                    raise PenScriptError(f"Line {number}: this route needs end.")
+                nodes.append(Node("route", match.group(1), body))
+            elif lower.startswith("send "):
+                nodes.append(Node("send", line[5:].strip()))
+            elif lower.startswith("start server on port "):
+                nodes.append(Node("start_server", line[len("start server on port "):].strip()))
             elif lower.startswith("make "):
                 match = re.fullmatch(r"make\s+([A-Za-z_][A-Za-z0-9_]*)\s+be\s+(.+)", line, re.IGNORECASE)
                 if not match:
@@ -136,6 +154,9 @@ class Interpreter:
         self.memory: dict[str, Any] = self._load_memory()
         self.steps = 0
         self.max_steps = 100_000
+        self.web_app = None
+        self._response_parts = None
+        self._route_lock = RLock()
 
     def _load_memory(self) -> dict[str, Any]:
         try:
@@ -176,6 +197,24 @@ class Interpreter:
             if node.kind == "make":
                 name, expr = node.value
                 self.variables[name] = self._eval(expr)
+            elif node.kind == "web_app":
+                self.web_app = PenScriptWebApp()
+                self.variables[node.value] = self.web_app
+            elif node.kind == "route":
+                if self.web_app is None:
+                    raise PenScriptError("Create a web server first with make app be a web server.")
+                self.web_app.get(node.value, lambda body=node.body or []: self._render_route(body))
+            elif node.kind == "send":
+                if self._response_parts is None:
+                    raise PenScriptError("send can only be used inside a web route.")
+                self._response_parts.append(str(self._eval(node.value)))
+            elif node.kind == "start_server":
+                if self.web_app is None:
+                    raise PenScriptError("Create a web server first with make app be a web server.")
+                port = self._eval(node.value)
+                if not isinstance(port, int) or isinstance(port, bool):
+                    raise PenScriptError("The server port must be a whole number.")
+                self.web_app.serve(port=port)
             elif node.kind == "say":
                 self.output(str(self._eval(node.value)))
             elif node.kind == "if":
@@ -202,6 +241,16 @@ class Interpreter:
                 self.variables[name] += self._eval(amount)
             elif node.kind == "expression":
                 self._eval(node.value)
+
+    def _render_route(self, body: list[Node]) -> str:
+        with self._route_lock:
+            previous = self._response_parts
+            self._response_parts = []
+            try:
+                self._execute(body)
+                return "".join(self._response_parts)
+            finally:
+                self._response_parts = previous
 
     def _eval(self, source: str) -> Any:
         source = _normalise_expression(source)
