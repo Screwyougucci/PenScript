@@ -87,3 +87,16 @@ def test_send_outside_route_is_helpful(tmp_path):
         assert "inside a web route" in str(error)
     else:
         raise AssertionError("Expected send outside a route to fail")
+
+
+
+def test_english_post_route_receives_json_request(tmp_path):
+    interpreter = Interpreter(memory_file=tmp_path / "memory.json", output=lambda _: None)
+    interpreter.run(
+        'make app be a web server\n'
+        'when someone sends data to "/echo"\n'
+        '    send json request\n'
+        'end'
+    )
+    callback = interpreter.web_app.routes[("POST", "/echo")]
+    assert callback({"message": "hello"}) == '{"message": "hello"}'
