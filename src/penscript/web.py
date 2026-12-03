@@ -11,6 +11,14 @@ from typing import Any, Callable
 from urllib.parse import urlsplit
 
 
+class PenScriptHTTPError(Exception):
+    """An intentional HTTP response raised by a PenScript route."""
+
+    def __init__(self, status: int, message: str):
+        super().__init__(message)
+        self.status = status
+
+
 class PenScriptWebApp:
     MAX_BODY_BYTES = 1_048_576
 
@@ -60,9 +68,11 @@ class PenScriptWebApp:
                         return
 
                 try:
-                    body = str(callback(payload)).encode("utf-8")
+                    body = str(callback(payload, dict(self.headers.items()))).encode("utf-8")
                     content_type = "application/json; charset=utf-8" if method == "POST" else "text/plain; charset=utf-8"
                     self._reply(200, body, content_type)
+                except PenScriptHTTPError as error:
+                    self._reply(error.status, str(error).encode("utf-8"), "text/plain; charset=utf-8")
                 except Exception:
                     self._reply(500, b"Internal server error", "text/plain; charset=utf-8")
 
