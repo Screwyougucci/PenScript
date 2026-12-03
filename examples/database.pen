@@ -1,0 +1,9 @@
+# A tiny user store. No Python or SQL required.
+make database be "users.db"
+
+create table users with name text, age number
+add record to users with name "Alex", age 15
+add record to users with name "Jordan", age 14
+
+find all records in users as users
+say users
