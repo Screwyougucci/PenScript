@@ -1,0 +1,2 @@
+# Run a local, read-only security review of your own backend source.
+inspect file "src/server.py" for security issues
