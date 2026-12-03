@@ -84,13 +84,13 @@ def test_http_route_requires_bearer_session(tmp_path):
 
     interpreter = Interpreter(memory_file=tmp_path / "memory.json", output=lambda _: None)
     interpreter.run(
-        f'make accounts be secure accounts at "{tmp_path / "accounts.db"}"\\n'
-        'create account with username "alex" and password "a very long test password"\\n'
-        'log in "alex" with password "a very long test password" as session\\n'
-        'make app be a web server\\n'
-        'when someone visits "/private"\\n'
-        '    require account using session_token\\n'
-        '    send json current_account\\n'
+        f'make accounts be secure accounts at "{tmp_path / "accounts.db"}"\n'
+        'create account with username "alex" and password "a very long test password"\n'
+        'log in "alex" with password "a very long test password" as session\n'
+        'make app be a web server\n'
+        'when someone visits "/private"\n'
+        '    require account using session_token\n'
+        '    send json current_account\n'
         'end'
     )
     server, thread = interpreter.web_app.start_background()
