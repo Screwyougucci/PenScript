@@ -39,4 +39,29 @@ log out session
 
 This is an early local account engine, not yet a complete production identity system. It does not yet connect HTTP Authorization headers to route guards, provide password reset or email verification, implement rate limiting or multi-factor authentication, or support role/permission management. Do not expose the prototype HTTP server to the public internet or use it to protect real accounts yet. Keep database files private and back them up securely.
 
-The next authentication milestone is connecting sessions to HTTP requests, protected routes, and permission checks, then adding rate limiting and password-reset workflows.
+## Protecting HTTP routes
+
+The local HTTP server accepts bearer tokens in the standard Authorization header. A protected route can require a valid session before sending private data:
+
+```penscript
+make app be a web server
+
+when someone visits "/profile"
+    require account using session_token
+    send json current_account
+end
+
+start server on port 3000
+```
+
+A request without a valid session receives HTTP 401. A signed-in request sends:
+
+```http
+Authorization: Bearer YOUR_SESSION_TOKEN
+```
+
+The token is returned by the log in statement. Do not put session tokens in URLs, logs, or public source files. Use HTTPS whenever credentials or session tokens cross a network.
+
+## Important current limitations
+
+This is still an early prototype, not a production identity platform. Rate limiting, password reset, email verification, multi-factor authentication, role/permission management, CSRF protections for cookie-based sessions, and hardened production hosting are not implemented. The built-in server is for local development only; do not expose it to the public internet or use it to protect real production accounts yet.
