@@ -12,3 +12,7 @@ when someone visits "/health"
 end
 
 start server on port 3000
+
+when someone sends data to "/echo"
+    send json request
+end
