@@ -15,6 +15,10 @@ when someone visits "/health"
     send "healthy"
 end
 
+when someone sends data to "/echo"
+    send json request
+end
+
 start server on port 3000
 ```
 
@@ -33,8 +37,8 @@ Press Ctrl+C to stop the development server.
 
 ## Current limitations and safety
 
-- Only basic HTTP GET routes are implemented.
-- Responses are plain text.
+- Basic HTTP GET and JSON POST routes are implemented.
+- GET responses are plain text; POST routes accept JSON request bodies and return JSON.
 - The server binds to 127.0.0.1 by default; it is intended for local development.
 - This is not a production-hardened server. Do not expose it directly to the public internet.
-- Authentication, request parsing, JSON responses, database drivers, TLS, async I/O, and production deployment support are future work.
+- Authentication, richer request parsing, database drivers, TLS, async I/O, and production deployment support are future work.
