@@ -63,3 +63,27 @@ def test_repeat_has_safety_limit(tmp_path):
         assert "10,000" in str(error)
     else:
         raise AssertionError("Expected PenScriptError")
+
+
+
+def test_english_backend_routes_register_and_respond(tmp_path):
+    from penscript import Interpreter
+
+    interpreter = Interpreter(memory_file=tmp_path / "memory.json", output=lambda _: None)
+    interpreter.run(
+        'make app be a web server\n'
+        'when someone visits "/health"\n'
+        '    send "healthy"\n'
+        'end'
+    )
+    assert interpreter.web_app is not None
+    assert interpreter.web_app.routes["/health"]() == "healthy"
+
+
+def test_send_outside_route_is_helpful(tmp_path):
+    try:
+        run_code('send "hello"', tmp_path)
+    except PenScriptError as error:
+        assert "inside a web route" in str(error)
+    else:
+        raise AssertionError("Expected send outside a route to fail")
