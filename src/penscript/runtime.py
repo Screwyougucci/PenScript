@@ -104,7 +104,7 @@ class Parser:
                 name = re.match(r"make\s+([A-Za-z_][A-Za-z0-9_]*)", line, re.IGNORECASE).group(1)
                 nodes.append(Node("web_app", name))
             elif lower.startswith("when someone sends data to "):
-                match = re.fullmatch(r'when\\s+someone\\s+sends\\s+data\\s+to\\s+"([^"]+)"', line, re.IGNORECASE)
+                match = re.fullmatch(r'when\s+someone\s+sends\s+data\s+to\s+"([^"]+)"', line, re.IGNORECASE)
                 if not match:
                     raise PenScriptError(f"Line {number}: use when someone sends data to with a quoted path.")
                 body, stop = self._block()
