@@ -77,7 +77,7 @@ def test_english_backend_routes_register_and_respond(tmp_path):
         'end'
     )
     assert interpreter.web_app is not None
-    assert interpreter.web_app.routes["/health"]() == "healthy"
+    assert interpreter.web_app.routes[("GET", "/health")](None) == "healthy"
 
 
 def test_send_outside_route_is_helpful(tmp_path):
