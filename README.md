@@ -2,9 +2,9 @@
 
 **Code that reads like English. Power that grows with you.**
 
-PenScript is an English-inspired programming language designed to feel like real code while staying approachable for first-time programmers. Its syntax uses familiar words such as `make`, `say`, `if`, `repeat`, and `teach`—with indentation, expressions, functions, and reusable modules.
+PenScript is a backend-first, English-inspired programming language designed to feel like real code while staying approachable for first-time programmers. Its syntax uses familiar words such as `make`, `say`, `if`, `repeat`, and `teach`. Frontend tools are planned, but server-side development is the primary focus.
 
-> Project status: early prototype. The first milestone is a safe, readable interpreter. Native compilation, desktop applications, games, AI integrations, and operating-system development are longer-term goals, not features claimed to exist yet.
+> Project status: early prototype. The interpreter, persistent JSON memory, and a basic local HTTP GET server are implemented. Native compilation, production web services, database drivers, desktop applications, games, AI integrations, and operating-system development are future goals.
 
 ## Example
 
@@ -29,6 +29,24 @@ otherwise
 end
 ```
 
+## Backend example
+
+```penscript
+make app be a web server
+
+when someone visits "/"
+    send "Welcome to PenScript!"
+end
+
+when someone visits "/health"
+    send "healthy"
+end
+
+start server on port 3000
+```
+
+Run it with `pen examples/backend_server.pen`, then visit http://127.0.0.1:3000/health. This is a local development server, not production-hardened. Read [the backend guide](docs/BACKEND.md) before using it.
+
 ## Design goals
 
 - **Readable code:** English-inspired keywords without hiding the fact that this is a programming language.
@@ -39,7 +57,7 @@ end
 
 ## Current status
 
-The repository is the home of the language specification and implementation. The initial prototype focuses on core syntax and predictable behavior. It is not yet a native compiler and does not yet provide OS-kernel or game-engine APIs.
+The repository is public and accepts issues and contributions. The prototype focuses on core syntax, predictable behavior, persistent saved values, and a first backend HTTP server. It is not yet a native compiler and does not yet provide production hosting, database integrations, OS-kernel APIs, or game-engine APIs.
 
 ## Run the prototype
 
@@ -67,4 +85,4 @@ PenScript source files use `.pen`.
 
 ## License
 
-License to be selected by the project owner before public distribution.
+PenScript is released under the [MIT License](LICENSE).
