@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any, Callable
 from threading import RLock
 
-from .web import PenScriptWebApp
+from .web import PenScriptWebApp, PenScriptHTTPError
 from .database import PenScriptDatabase
 from .security import audit_source_file
 from .accounts import PenScriptAccounts
@@ -292,7 +292,10 @@ class Interpreter:
             elif node.kind == "require_account":
                 account = self._accounts().get_account(self.variables.get(node.value))
                 if account is None:
-                    raise PenScriptError("Sign-in required. Log in with a valid, unexpired session first.")
+                    message = "Sign-in required. Log in with a valid, unexpired session first."
+                    if self._response_parts is not None:
+                        raise PenScriptHTTPError(401, message)
+                    raise PenScriptError(message)
                 self.variables["current_account"] = account
             elif node.kind == "logout":
                 self._accounts().logout(self.variables.get(node.value))
@@ -327,7 +330,7 @@ class Interpreter:
                 if self.web_app is None:
                     raise PenScriptError("Create a web server first with make app be a web server.")
                 method, path = node.value
-                callback = lambda payload=None, body=node.body or []: self._render_route(body, payload)
+                callback = lambda payload=None, headers=None, body=node.body or []: self._render_route(body, payload, headers)
                 self.web_app.route(method, path, callback)
             elif node.kind in {"send", "send_json"}:
                 if self._response_parts is None:
@@ -403,22 +406,33 @@ class Interpreter:
                 result[name] = raw.lower()
         return result
 
-    def _render_route(self, body: list[Node], request_data: Any = None) -> str:
+    def _render_route(self, body: list[Node], request_data: Any = None,
+                      request_headers: dict[str, str] | None = None) -> str:
         with self._route_lock:
-            previous = self._response_parts
-            had_request = "request" in self.variables
-            previous_request = self.variables.get("request")
+            previous_response = self._response_parts
+            temporary_names = ("request", "request_headers", "session_token", "current_account")
+            previous_values = {name: (name in self.variables, self.variables.get(name))
+                               for name in temporary_names}
+            headers = request_headers or {}
+            authorization = next(
+                (value for key, value in headers.items() if key.lower() == "authorization"), ""
+            )
+            bearer = authorization[7:].strip() if authorization.lower().startswith("bearer ") else None
             self._response_parts = []
             self.variables["request"] = request_data
+            self.variables["request_headers"] = headers
+            self.variables["session_token"] = bearer
+            self.variables.pop("current_account", None)
             try:
                 self._execute(body)
                 return "".join(self._response_parts)
             finally:
-                self._response_parts = previous
-                if had_request:
-                    self.variables["request"] = previous_request
-                else:
-                    self.variables.pop("request", None)
+                self._response_parts = previous_response
+                for name, (existed, value) in previous_values.items():
+                    if existed:
+                        self.variables[name] = value
+                    else:
+                        self.variables.pop(name, None)
 
     def _eval(self, source: str) -> Any:
         source = _normalise_expression(source)
